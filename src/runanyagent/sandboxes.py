@@ -4,12 +4,14 @@ import asyncio
 import os
 import shlex
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
 
 
 class Sandbox(Protocol):
     async def exec(self, script: str, env: dict[str, str], seconds: int) -> str: ...
+    async def upload(self, local: Path, remote: str) -> None: ...
     async def read(self, path: str) -> bytes: ...
 
 
@@ -46,6 +48,9 @@ class Blaxel:
         result = await process.wait(name, max_wait=(seconds + 5) * 1000)
         return checked(result.exit_code, result.stdout, result.stderr, env)
 
+    async def upload(self, local, remote):
+        await self.instance.fs.write_binary(remote, str(local))
+
     async def read(self, path):
         return await self.instance.fs.read_binary(path)
 
@@ -62,6 +67,9 @@ class Daytona:
             timeout=seconds + 5,
         )
         return checked(result.exit_code, result.stdout, result.stderr, env)
+
+    async def upload(self, local, remote):
+        await self.instance.fs.upload_file(local, remote)
 
     async def read(self, path):
         return await self.instance.fs.read_bytes(path)
@@ -105,6 +113,9 @@ class Docker:
             env=env,
         )
         return data.decode(errors="replace")
+
+    async def upload(self, local, remote):
+        await docker("cp", str(local), f"{self.name}:{remote}")
 
     async def read(self, path):
         return await docker("exec", self.name, "cat", path)

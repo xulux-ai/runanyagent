@@ -3,7 +3,12 @@ name = "runanyagent"
 version = "0.1.0"
 description = "Run a coding agent in a disposable sandbox and collect its ATIF trajectory"
 requires-python = ">=3.12"
-dependencies = ["atif[adapters]>=2.0.0,<3", "blaxel>=0.4.35,<0.5", "daytona>=2.20,<3"]
+dependencies = [
+    "atif[adapters]>=2.0.0,<3",
+    "blaxel>=0.4.35,<0.5",
+    "daytona>=2.20,<3",
+    "pathspec>=0.12,<2",
+]
 
 [project.scripts]
 raa = "runanyagent.cli:main"

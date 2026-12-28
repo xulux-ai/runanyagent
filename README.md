@@ -22,11 +22,21 @@ uv run raa run --sandbox blaxel --agent codex \
 uv run atif validate trajectory.atif.jsonl
 ```
 
-To work in a shallow clone of a public HTTPS repository, add `--repo`. Omit `--model` to use the agent's default. Use the agent's own model identifier when overriding it.
+## Workspace
+
+| CLI | Python | Starting directory inside the sandbox |
+| --- | --- | --- |
+| Omit `--workspace` | Omit `workspace` | Empty |
+| `--workspace ./my-project` | `workspace="./my-project"` | Copy of your local directory, including uncommitted changes |
+| `--workspace https://github.com/org/project.git` | `workspace="https://github.com/org/project.git"` | Shallow clone of a public repository |
+
+Local uploads follow `.gitignore` files inside the selected directory. They skip symlinks, special files, `.git`, `.venv`, `node_modules`, `__pycache__`, `.env`, `.env.*`, `.ssh`, `.aws`, `.npmrc` and `.netrc`. Review the directory for other secrets before uploading. Changes stay in the sandbox and are discarded after collection. The older `--repo` and `repo=` names still accept HTTPS URLs.
+
+Omit `--model` to use the agent's default. Use the agent's own model identifier when overriding it.
 
 ```sh
 uv run raa run --sandbox daytona --agent claude-code \
-  --repo https://github.com/pallets/flask.git \
+  --workspace https://github.com/pallets/flask.git \
   --prompt "Find the route decorator and explain how it registers a view." \
   --timeout 300 --output route.json
 ```
@@ -43,6 +53,7 @@ async def main():
     trajectory = await run(
         agent="codex",
         sandbox="blaxel",
+        workspace="./my-project",
         prompt="Create hello.py, run it and summarize the output.",
         timeout=300,
     )

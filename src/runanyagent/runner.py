@@ -2,8 +2,9 @@ import asyncio
 import json
 import os
 import re
-from urllib.parse import urlsplit
+from pathlib import Path
 
+from . import workspace as workspaces
 from .agents import AGENTS
 from .sandboxes import provision
 from .trajectory import Trajectory
@@ -20,6 +21,7 @@ async def run(
     agent: str,
     prompt: str,
     sandbox: str = "blaxel",
+    workspace: str | Path | None = None,
     repo: str | None = None,
     model: str | None = None,
     timeout: int = 600,
@@ -29,12 +31,7 @@ async def run(
         raise ValueError(
             "Expected a supported agent, nonempty prompt and positive timeout"
         )
-    if repo:
-        url = urlsplit(repo)
-        if url.scheme != "https" or not url.hostname or url.username is not None:
-            raise ValueError(
-                "Expected a public HTTPS repository URL without credentials"
-            )
+    source = workspaces.resolve(workspace, repo)
     adapter = AGENTS[agent]
     variables = dict(env or {})
     for key in variables:
@@ -62,7 +59,9 @@ async def run(
     try:
         async with provision(sandbox, timeout) as box:
             async with asyncio.timeout(310):
-                await adapter.install(box, repo)
+                await adapter.install(box, source if isinstance(source, str) else None)
+                if isinstance(source, Path):
+                    await workspaces.upload(box, source)
             try:
                 async with asyncio.timeout(timeout + 10):
                     await box.exec(command, variables, timeout)

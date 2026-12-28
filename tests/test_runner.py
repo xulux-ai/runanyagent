@@ -1,5 +1,6 @@
 import json
 import sys
+import tarfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -44,10 +45,13 @@ async def test_run(agent, key, root, box, tmp_path, monkeypatch):
     box.exec.side_effect = ["", "", f"/tmp/raa/{root}/example.jsonl\n"]
     box.read.return_value = log(agent)
     trajectory = await run(
-        agent=agent, prompt="say 'hello' $(exit)", repo="https://example.com/test.git"
+        agent=agent,
+        prompt="say 'hello' $(exit)",
+        workspace="https://example.com/test.git",
     )
     assert box.closed
     setup, execution, discovery = box.exec.await_args_list
+    assert "git clone --depth 1 -- https://example.com/test.git ." in setup.args[0]
     assert not setup.args[1] and not discovery.args[1]
     assert (
         execution.args[1]["CODEX_API_KEY" if agent == "codex" else key] == "secret"
@@ -113,7 +117,9 @@ async def test_blaxel(monkeypatch):
     monkeypatch.setattr(SandboxInstance, "delete", delete)
     async with sandboxes.provision("blaxel", 60) as box:
         assert await box.exec("echo ok", {}, 10) == "ok"
+        await box.upload(Path("local"), "remote")
         await box.read("file")
+    instance.fs.write_binary.assert_awaited_once_with("remote", "local")
     instance.fs.read_binary.assert_awaited_once_with("file")
     delete.assert_awaited_once_with(create.await_args.args[0]["name"])
 
@@ -129,12 +135,15 @@ async def test_daytona(monkeypatch):
     client.__aenter__.return_value = client
     client.v2 = create_autospec(AsyncDaytona, instance=True)
     instance = create_autospec(AsyncSandbox, instance=True)
+    instance.fs = AsyncMock()
     client.v2.create.return_value = instance
     instance.exec.return_value = MagicMock(exit_code=1, stderr="secret failed")
     monkeypatch.setattr(daytona, "AsyncDaytona", lambda: client)
     with pytest.raises(RuntimeError, match=r"\*\*\* failed"):
         async with sandboxes.provision("daytona", 60) as box:
+            await box.upload(Path("local"), "remote")
             await box.exec("false", {"TOKEN": "secret"}, 10)
+    instance.fs.upload_file.assert_awaited_once_with(Path("local"), "remote")
     instance.delete.assert_awaited_once()
 
 
@@ -144,6 +153,8 @@ async def test_docker(monkeypatch):
     async with sandboxes.provision("docker", 60) as box:
         assert await box.exec("true", {"TOKEN": "secret"}, 30) == "done"
         assert await box.read("file") == b"done"
+        await box.upload(Path("local"), "remote")
+        docker.assert_awaited_with("cp", "local", f"{box.name}:remote")
     assert "secret" not in docker.await_args_list[1].args
     assert docker.await_args.args[:2] == ("rm", "--force")
 
@@ -158,3 +169,93 @@ def test_tool_result():
     assert actions[0]["name"] == "exec_command"
     assert actions[0]["arguments"] == {"cmd": "echo hello"}
     assert actions[0]["output"][0]["text"] == "hello from shell"
+
+
+async def test_local_workspace(box, tmp_path):
+    project = tmp_path / "my project"
+    folder = project / "src"
+    folder.mkdir(parents=True)
+    (project / ".gitignore").write_text("*.log\n")
+    (folder / ".gitignore").write_text("!keep.log\n*.tmp\n")
+    for name in [
+        "keep.log",
+        "secret.log",
+        "secret.tmp",
+        ".env",
+        ".env.local",
+        ".npmrc",
+        "code.py",
+    ]:
+        (folder / name).write_text("data")
+    (project / "link").symlink_to(tmp_path)
+    for name in (".git", "node_modules", ".ssh"):
+        (project / name).mkdir()
+        (project / name / "secret").write_text("secret")
+
+    def inspect_archive(local, remote):
+        assert remote.startswith("/tmp/")
+        with tarfile.open(local) as archive:
+            assert set(archive.getnames()) == {
+                ".gitignore",
+                "src",
+                "src/.gitignore",
+                "src/keep.log",
+                "src/code.py",
+            }
+            archive.extractall(tmp_path / "copy", filter="data")
+
+    box.upload.side_effect = inspect_archive
+    box.exec.side_effect = ["", "", "", "/tmp/raa/.codex/sessions/rollout-main.jsonl"]
+    box.read.return_value = log("codex")
+    await run(
+        agent="codex", prompt="Hi", workspace=project, env={"CODEX_API_KEY": "fake"}
+    )
+    assert (tmp_path / "copy/src/code.py").read_text() == "data"
+    assert "tar -xzf" in box.exec.await_args_list[1].args[0]
+    assert not box.upload.await_args.args[0].exists()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"workspace": "http://example.com/a"},
+        {"workspace": "https://user@example.com/a"},
+        {"workspace": "missing-dir-raa-test"},
+        {"workspace": ".", "repo": "https://example.com/a"},
+        {"repo": "."},
+    ],
+)
+async def test_reject_workspace_before_provision(args, box):
+    with pytest.raises(ValueError):
+        await run(agent="codex", prompt="Hi", env={"CODEX_API_KEY": "fake"}, **args)
+    box.exec.assert_not_called()
+
+
+@pytest.mark.parametrize("flag", ["--repo", "--workspace"])
+def test_cli_workspace(flag, box, tmp_path, monkeypatch):
+    dest = tmp_path / "result.jsonl"
+    box.exec.side_effect = ["", "", "/tmp/raa/.codex/sessions/rollout-main.jsonl"]
+    box.read.return_value = log("codex")
+    monkeypatch.setenv("CODEX_API_KEY", "fake")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "raa",
+            "run",
+            "--agent",
+            "codex",
+            "--prompt",
+            "Hi",
+            flag,
+            "https://example.com/a",
+            "--output",
+            str(dest),
+        ],
+    )
+    cli.main()
+    assert (
+        "git clone --depth 1 -- https://example.com/a ."
+        in box.exec.await_args_list[0].args[0]
+    )
+    assert dest.is_file()
