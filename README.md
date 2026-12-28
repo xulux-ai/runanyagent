@@ -2,9 +2,22 @@
 
 Run Codex or Claude Code in a fresh Blaxel, Daytona, or Docker sandbox. Collect the main session as a validated [ATIF](https://atif.harborframework.com/) file and delete the sandbox.
 
-## Quick start
+The output captures the agent’s messages, tool calls, and results. RunAnyAgent downloads the main session and deletes the sandbox. If you ask an agent to edit files, those changes disappear with the sandbox.
 
-Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/) are recommended. From this directory, run `uv sync`. Set credentials in your shell for one agent and one sandbox.
+## Install
+
+Use Python 3.12 or 3.13 and Git. Install the CLI and Python SDK directly from GitHub in a virtual environment.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install "git+https://github.com/xulux-ai/runanyagent.git"
+raa run --help
+```
+
+## First run
+
+Set credentials in your shell for one agent and one sandbox. For example, the command below uses Codex and Blaxel, so it needs `OPENAI_API_KEY`, `BL_WORKSPACE`, and `BL_API_KEY` if you use API keys.
 
 | Choice | Required configuration |
 | --- | --- |
@@ -15,11 +28,11 @@ Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/) are recommended. From t
 | Docker | Docker CLI and a running engine with Linux containers |
 
 ```sh
-uv run raa run --sandbox blaxel --agent codex \
+raa run --sandbox blaxel --agent codex \
   --prompt "Run pwd and report the result." \
   --output trajectory.atif.jsonl
 
-uv run atif validate trajectory.atif.jsonl
+atif validate trajectory.atif.jsonl
 ```
 
 ## Workspace
@@ -35,7 +48,7 @@ Local uploads follow `.gitignore` files inside the selected directory. They skip
 Omit `--model` to use the agent's default. Use the agent's own model identifier when overriding it.
 
 ```sh
-uv run raa run --sandbox daytona --agent claude-code \
+raa run --sandbox daytona --agent claude-code \
   --workspace https://github.com/pallets/flask.git \
   --prompt "Find the route decorator and explain how it registers a view." \
   --timeout 300 --output route.json
@@ -62,7 +75,7 @@ async def main():
 asyncio.run(main())
 ```
 
-The CLI defaults to `trajectory.atif.jsonl`. The SDK exposes the same self-contained ATIF v2 bytes as `trajectory.data`. Saving to a name ending in `.json` converts to ATIF v1.8, which can lose v2-only metadata. Saving replaces an existing destination. Separate subagent session files, repository changes and native logs are discarded.
+The CLI defaults to `trajectory.atif.jsonl`. The SDK exposes the same self-contained ATIF v2 bytes as `trajectory.data`. Saving to a name ending in `.json` converts to ATIF v1.8, which can lose v2-only metadata. Saving replaces an existing destination. Separate subagent session files are omitted.
 
 The agent timeout is in seconds and defaults to 600. Setup has a separate five-minute budget. After the agent succeeds, the runner downloads the main session, deletes the sandbox, then converts and validates the trajectory. A failed run raises `RunError` in Python and exits nonzero in the CLI. No backup or partial trajectory is written.
 
@@ -70,6 +83,31 @@ The agent timeout is in seconds and defaults to 600. Setup has a separate five-m
 
 The agent runs unattended with permission prompts disabled inside the disposable sandbox. Only use repositories and prompts you trust with the agent's credentials. The agent can read its environment and use the network. Use scoped keys. To explicitly pass additional variables, repeat `--env NAME` or provide `env={"NAME": "value"}` in Python. Treat trajectories as sensitive because they can contain source code, prompts and tool output.
 
-## Development
+## Credits
 
-`uv run pytest -q` runs offline tests with simulated sandbox calls and real ATIF conversion. To try conversion without credentials, run `uv run atif convert --from codex tests/codex.jsonl -o trajectory.atif.jsonl`.
+The [Harbor Framework Team](https://github.com/harbor-framework/harbor) inspired RunAnyAgent’s separation of agents and sandbox providers. See [Harbor’s software citation](https://doi.org/10.5281/zenodo.20953922) for their work on evaluating agents in containers.
+
+The [Agent Trajectory Interchange Format (ATIF)](https://github.com/harbor-framework/atif) grew out of Harbor. RunAnyAgent uses the ATIF contributors’ [Python SDK](https://pypi.org/project/atif/) to parse Codex and Claude Code sessions, convert them to ATIF, and validate the result. RunAnyAgent runs independently of Harbor.
+
+Sandbox support uses the [Blaxel Python SDK](https://github.com/blaxel-ai/sdk-python), [Daytona Python SDK](https://github.com/daytona/clients), and [Docker CLI](https://github.com/docker/cli). [Pathspec](https://github.com/cpburnz/python-pathspec) handles Git ignore patterns.
+
+## Contributing
+
+[Issues](https://github.com/xulux-ai/runanyagent/issues) and pull requests are welcome. Include the agent, sandbox, Python version, and a minimal reproduction. Remove API keys and private session data before posting.
+
+To run the tests and convert a sample log without credentials, install [uv](https://docs.astral.sh/uv/) and run the following commands.
+
+```sh
+git clone https://github.com/xulux-ai/runanyagent.git
+cd runanyagent
+uv sync --locked
+uv run pytest -q
+uv run atif convert --from codex tests/codex.jsonl -o example.atif.jsonl
+uv run atif validate example.atif.jsonl
+```
+
+The tests simulate sandbox calls and use the real ATIF SDK. Both agents have also run in live Blaxel sandboxes against a mock model endpoint. Live Daytona, Docker, and paid model inference remain unverified.
+
+## License
+
+RunAnyAgent is available under the [MIT License](LICENSE). You can use, modify, and redistribute it, including commercially, with the copyright and permission notice included. Third-party tools, dependencies, and hosted services have their own licenses and terms.

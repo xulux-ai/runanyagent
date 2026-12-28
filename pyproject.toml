@@ -2,6 +2,9 @@
 name = "runanyagent"
 version = "0.1.0"
 description = "Run a coding agent in a disposable sandbox and collect its ATIF trajectory"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "atif[adapters]>=2.0.0,<3",
@@ -10,6 +13,10 @@ dependencies = [
     "pathspec>=0.12,<2",
 ]
 
+[project.urls]
+Repository = "https://github.com/xulux-ai/runanyagent"
+Issues = "https://github.com/xulux-ai/runanyagent/issues"
+
 [project.scripts]
 raa = "runanyagent.cli:main"
 
@@ -17,7 +24,7 @@ raa = "runanyagent.cli:main"
 dev = ["pytest>=8", "pytest-asyncio>=1", "ruff"]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
