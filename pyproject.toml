@@ -1,0 +1,20 @@
+[project]
+name = "runanyagent"
+version = "0.1.0"
+description = "Run a coding agent in a disposable sandbox and collect its ATIF trajectory"
+requires-python = ">=3.12"
+dependencies = ["atif[adapters]>=2.0.0,<3", "blaxel>=0.4.35,<0.5", "daytona>=2.20,<3"]
+
+[project.scripts]
+raa = "runanyagent.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=1", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

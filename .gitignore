@@ -1,0 +1,8 @@
+.venv/
+.env*
+__pycache__/
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+dist/
+trajectory*.json*
