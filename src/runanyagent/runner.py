@@ -22,7 +22,6 @@ async def run(
     prompt: str,
     sandbox: str = "blaxel",
     workspace: str | Path | None = None,
-    repo: str | None = None,
     model: str | None = None,
     timeout: int = 600,
     env: dict[str, str] | None = None,
@@ -31,7 +30,7 @@ async def run(
         raise ValueError(
             "Expected a supported agent, nonempty prompt and positive timeout"
         )
-    source = workspaces.resolve(workspace, repo)
+    source = workspaces.resolve(workspace)
     adapter = AGENTS[agent]
     variables = dict(env or {})
     for key in variables:

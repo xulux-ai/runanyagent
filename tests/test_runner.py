@@ -221,8 +221,6 @@ async def test_local_workspace(box, tmp_path):
         {"workspace": "http://example.com/a"},
         {"workspace": "https://user@example.com/a"},
         {"workspace": "missing-dir-raa-test"},
-        {"workspace": ".", "repo": "https://example.com/a"},
-        {"repo": "."},
     ],
 )
 async def test_reject_workspace_before_provision(args, box):
@@ -231,8 +229,7 @@ async def test_reject_workspace_before_provision(args, box):
     box.exec.assert_not_called()
 
 
-@pytest.mark.parametrize("flag", ["--repo", "--workspace"])
-def test_cli_workspace(flag, box, tmp_path, monkeypatch):
+def test_cli_workspace(box, tmp_path, monkeypatch):
     dest = tmp_path / "result.jsonl"
     box.exec.side_effect = ["", "", "/tmp/raa/.codex/sessions/rollout-main.jsonl"]
     box.read.return_value = log("codex")
@@ -247,7 +244,7 @@ def test_cli_workspace(flag, box, tmp_path, monkeypatch):
             "codex",
             "--prompt",
             "Hi",
-            flag,
+            "--workspace",
             "https://example.com/a",
             "--output",
             str(dest),

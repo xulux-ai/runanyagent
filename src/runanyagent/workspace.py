@@ -23,14 +23,10 @@ EXCLUDED = {
 REMOTE = "/tmp/raa-workspace.tar.gz"
 
 
-def resolve(workspace: str | Path | None, repo: str | None) -> str | Path | None:
-    if repo is not None and workspace is not None:
-        raise ValueError("Supply only one of workspace and repo")
-    if repo is not None:
-        workspace = repo
+def resolve(workspace: str | Path | None) -> str | Path | None:
     if workspace is None:
         return None
-    if isinstance(workspace, str) and (repo is not None or "://" in workspace):
+    if isinstance(workspace, str) and "://" in workspace:
         url = urlsplit(workspace)
         if url.scheme != "https" or not url.hostname or url.username is not None:
             raise ValueError(

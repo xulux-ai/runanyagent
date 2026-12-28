@@ -30,7 +30,7 @@ uv run atif validate trajectory.atif.jsonl
 | `--workspace ./my-project` | `workspace="./my-project"` | Copy of your local directory, including uncommitted changes |
 | `--workspace https://github.com/org/project.git` | `workspace="https://github.com/org/project.git"` | Shallow clone of a public repository |
 
-Local uploads follow `.gitignore` files inside the selected directory. They skip symlinks, special files, `.git`, `.venv`, `node_modules`, `__pycache__`, `.env`, `.env.*`, `.ssh`, `.aws`, `.npmrc` and `.netrc`. Review the directory for other secrets before uploading. Changes stay in the sandbox and are discarded after collection. The older `--repo` and `repo=` names still accept HTTPS URLs.
+Local uploads follow `.gitignore` files inside the selected directory. They skip symlinks, special files, `.git`, `.venv`, `node_modules`, `__pycache__`, `.env`, `.env.*`, `.ssh`, `.aws`, `.npmrc` and `.netrc`. Review the directory for other secrets before uploading. Changes stay in the sandbox and are discarded after collection.
 
 Omit `--model` to use the agent's default. Use the agent's own model identifier when overriding it.
 

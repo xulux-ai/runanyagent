@@ -21,13 +21,11 @@ def main():
     )
     cmd.add_argument("--prompt", required=True)
     cmd.add_argument("--model")
-    inputs = cmd.add_mutually_exclusive_group()
-    inputs.add_argument(
+    cmd.add_argument(
         "--workspace",
         metavar="DIR_OR_URL",
         help="Local directory or public HTTPS Git URL (default: empty directory)",
     )
-    inputs.add_argument("--repo", help=argparse.SUPPRESS)
     cmd.add_argument(
         "--timeout", type=int, default=600, help="Agent timeout in seconds"
     )
