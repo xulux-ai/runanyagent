@@ -1,3 +1,4 @@
+import json
 import re
 import shlex
 from dataclasses import dataclass
@@ -85,26 +86,32 @@ if [ "$(id -u)" = 0 ]; then chown -R nobody {HOME}; fi
         return as_user("exec " + shlex.join(cmd) + " > /dev/null"), root, pattern
 
     async def collect(self, box: Sandbox, root, pattern):
-        # A fresh home per run. Codex creates the parent before any subagents.
-        path = (
-            await box.exec(
-                f"find {root} -type f -name {shlex.quote(pattern)} | sort | head -1",
-                {},
-                30,
-            )
-        ).strip()
-        if (
-            not path.startswith(root + "/")
-            or not re.fullmatch(r"[/a-zA-Z0-9_.-]+", path)
-            or ".." in path
-        ):
-            raise ValueError("No native session log found")
-        return await box.read(path)
+        paths = (
+            await box.exec(f"find {root} -type f -name {shlex.quote(pattern)}", {}, 30)
+        ).splitlines()
+        for path in paths:
+            if (
+                not path.startswith(root + "/")
+                or not re.fullmatch(r"[/a-zA-Z0-9_.-]+", path)
+                or ".." in path
+            ):
+                raise ValueError("Unexpected session path")
+            data = await box.read(path)
+            if self.name == "claude-code":
+                return data
+            # A Codex child session has a structured subagent source.
+            header = json.loads(data.partition(b"\n")[0])
+            if (
+                header.get("type") == "session_meta"
+                and header["payload"].get("source") == "exec"
+            ):
+                return data
+        raise ValueError("No native session log found")
 
 
 AGENTS = {
-    "codex": Agent("codex", "@openai/codex", "OPENAI_API_KEY"),
+    "codex": Agent("codex", "@openai/codex@0.180.0", "OPENAI_API_KEY"),
     "claude-code": Agent(
-        "claude-code", "@anthropic-ai/claude-code", "ANTHROPIC_API_KEY"
+        "claude-code", "@anthropic-ai/claude-code@2.1.358", "ANTHROPIC_API_KEY"
     ),
 }

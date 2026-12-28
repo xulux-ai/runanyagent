@@ -66,13 +66,8 @@ async def test_run(agent, key, root, box, tmp_path, monkeypatch):
             assert json.loads(path.read_bytes())["schema_version"] == "ATIF-v1.8"
 
 
-def test_cli_partial(box, tmp_path, monkeypatch):
-    box.exec.side_effect = [
-        "",
-        TimeoutError(),
-        "/tmp/raa/.codex/sessions/rollout-main.jsonl",
-    ]
-    box.read.return_value = log("codex") + b'{"incomplete":'
+def test_cli_timeout_writes_nothing(box, tmp_path, monkeypatch):
+    box.exec.side_effect = ["", TimeoutError()]
     monkeypatch.setenv("OPENAI_API_KEY", "key")
     dest = tmp_path / "result.jsonl"
     monkeypatch.setattr(
@@ -83,15 +78,52 @@ def test_cli_partial(box, tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as err:
         cli.main()
     assert err.value.code == 1 and box.closed
-    assert not dest.exists()
-    assert b"Hello!" in (tmp_path / "result.partial.jsonl").read_bytes()
+    assert not list(tmp_path.iterdir())
+    box.read.assert_not_called()
 
 
 async def test_missing_log(box):
-    box.exec.side_effect = ["", RuntimeError("agent failed"), ""]
-    with pytest.raises(RunError, match="agent failed.*No native session") as exc:
+    box.exec.side_effect = ["", "", ""]
+    with pytest.raises(RunError, match="No native session"):
         await run(agent="codex", prompt="Hi", env={"OPENAI_API_KEY": "key"})
-    assert not exc.value.trajectory and box.closed
+    assert box.closed
+
+
+async def test_main_session(box):
+    root = "/tmp/raa/.codex/sessions/"
+    box.exec.side_effect = [
+        "",
+        "",
+        root + "rollout-child.jsonl\n" + root + "rollout-main.jsonl",
+    ]
+    child = (
+        log("codex")
+        .replace(b'"source":"exec"', b'"source":{"subagent":"other"}')
+        .replace(b"Hello!", b"Child!")
+    )
+    box.read.side_effect = [child, log("codex")]
+    result = await run(agent="codex", prompt="Hi", env={"CODEX_API_KEY": "fake"})
+    assert b"Hello!" in result.data and b"Child!" not in result.data
+
+
+async def test_conversion_failure(box, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    box.exec.side_effect = ["", "", "/tmp/raa/.claude/projects/test.jsonl"]
+    box.read.return_value = b"{}\n"
+    with pytest.raises(RunError, match="ATIF conversion failed"):
+        await run(agent="claude-code", prompt="Hi", env={"ANTHROPIC_API_KEY": "fake"})
+    assert box.closed and not list(tmp_path.iterdir())
+
+
+async def test_cleanup_error(monkeypatch):
+    monkeypatch.setattr(
+        sandboxes,
+        "docker",
+        AsyncMock(side_effect=[b"ok", RuntimeError("delete failed")]),
+    )
+    with pytest.raises(RuntimeError, match="agent failed.*delete failed"):
+        async with sandboxes.provision("docker", 60):
+            raise RuntimeError("agent failed")
 
 
 async def test_setup_failure(box):
@@ -119,6 +151,7 @@ async def test_blaxel(monkeypatch):
         assert await box.exec("echo ok", {}, 10) == "ok"
         await box.upload(Path("local"), "remote")
         await box.read("file")
+    instance.wait.assert_not_called()
     instance.fs.write_binary.assert_awaited_once_with("remote", "local")
     instance.fs.read_binary.assert_awaited_once_with("file")
     delete.assert_awaited_once_with(create.await_args.args[0]["name"])
@@ -187,6 +220,9 @@ async def test_local_workspace(box, tmp_path):
         "code.py",
     ]:
         (folder / name).write_text("data")
+    previous = Trajectory.from_log(log("codex"), "codex")
+    previous.save(project / "trajectory.atif.jsonl")
+    previous.save(folder / "custom.json")
     (project / "link").symlink_to(tmp_path)
     for name in (".git", "node_modules", ".ssh"):
         (project / name).mkdir()

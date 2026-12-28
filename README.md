@@ -30,7 +30,7 @@ uv run atif validate trajectory.atif.jsonl
 | `--workspace ./my-project` | `workspace="./my-project"` | Copy of your local directory, including uncommitted changes |
 | `--workspace https://github.com/org/project.git` | `workspace="https://github.com/org/project.git"` | Shallow clone of a public repository |
 
-Local uploads follow `.gitignore` files inside the selected directory. They skip symlinks, special files, `.git`, `.venv`, `node_modules`, `__pycache__`, `.env`, `.env.*`, `.ssh`, `.aws`, `.npmrc` and `.netrc`. Review the directory for other secrets before uploading. Changes stay in the sandbox and are discarded after collection.
+Local uploads follow `.gitignore` files inside the selected directory. They skip recognized ATIF JSON and JSONL files, symlinks, special files, `.git`, `.venv`, `node_modules`, `__pycache__`, `.env`, `.env.*`, `.ssh`, `.aws`, `.npmrc` and `.netrc`. Review the directory for other secrets before uploading. Changes stay in the sandbox and are discarded after collection.
 
 Omit `--model` to use the agent's default. Use the agent's own model identifier when overriding it.
 
@@ -41,7 +41,7 @@ uv run raa run --sandbox daytona --agent claude-code \
   --timeout 300 --output route.json
 ```
 
-Use `--sandbox docker` for a local container. Cloud sandboxes and inference may incur charges. Each invocation installs the latest npm release of the selected CLI inside the sandbox. The sandbox needs network access for installation, cloning and inference.
+Use `--sandbox docker` for a local container. Cloud sandboxes and inference may incur charges. Each sandbox installs Codex 0.180.0 or Claude Code 2.1.358 from npm. The sandbox needs network access for installation, cloning and inference.
 
 ## Python
 
@@ -64,7 +64,7 @@ asyncio.run(main())
 
 The CLI defaults to `trajectory.atif.jsonl`. The SDK exposes the same self-contained ATIF v2 bytes as `trajectory.data`. Saving to a name ending in `.json` converts to ATIF v1.8, which can lose v2-only metadata. Saving replaces an existing destination. Separate subagent session files, repository changes and native logs are discarded.
 
-The agent timeout is in seconds and defaults to 600. Setup has a separate five-minute budget. On an agent failure or timeout, the runner tries to recover complete session records before teardown. The CLI exits nonzero and saves a recovered file with `.partial` before the extension. In Python, catch `runanyagent.RunError` and check `exc.trajectory`. An early failure may leave no trajectory.
+The agent timeout is in seconds and defaults to 600. Setup has a separate five-minute budget. After the agent succeeds, the runner downloads the main session, deletes the sandbox, then converts and validates the trajectory. A failed run raises `RunError` in Python and exits nonzero in the CLI. No backup or partial trajectory is written.
 
 ## Credentials and isolation
 

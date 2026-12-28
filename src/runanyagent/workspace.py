@@ -69,6 +69,14 @@ def pack(root: Path, archive: Path):
                 ignored = False
             if ignored:
                 continue
+            # Recognize runner outputs even when saved under a custom name.
+            if not is_dir and item.suffix in {".json", ".jsonl"}:
+                with item.open("rb") as file:
+                    if (
+                        b'"schema_version"' in (header := file.read(128))
+                        and b"ATIF-v" in header
+                    ):
+                        continue
             tar.add(item, arcname=item.relative_to(root).as_posix(), recursive=False)
             if is_dir:
                 visit(item, rules)

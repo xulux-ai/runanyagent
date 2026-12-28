@@ -1,7 +1,6 @@
 import argparse
 import asyncio
 import os
-import sys
 from pathlib import Path
 
 from atif.errors import AtifError
@@ -46,14 +45,7 @@ def main():
     dest = args.pop("output")
     try:
         args["env"] = {key: os.environ[key] for key in args["env"]}
-        try:
-            trajectory = asyncio.run(run(**args))
-        except RunError as exc:
-            if exc.trajectory:
-                partial = dest.with_stem(dest.stem + ".partial")
-                exc.trajectory.save(partial)
-                print(f"Recovered trajectory: {partial}", file=sys.stderr)
-            raise
+        trajectory = asyncio.run(run(**args))
         trajectory.save(dest)
         print(dest)
     except (AtifError, KeyError, ValueError, OSError, RunError) as exc:

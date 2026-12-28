@@ -5,6 +5,7 @@ import os
 import shlex
 from contextlib import asynccontextmanager
 from pathlib import Path
+from sys import exception
 from typing import Protocol
 from uuid import uuid4
 
@@ -121,6 +122,19 @@ class Docker:
         return await docker("exec", self.name, "cat", path)
 
 
+async def cleanup(delete):
+    # Preserve the original failure if teardown fails too.
+    original = exception()
+    try:
+        await delete
+    except Exception as exc:
+        if original is None:
+            raise
+        raise RuntimeError(
+            f"{original or type(original).__name__}. Cleanup also failed: {exc}"
+        ) from exc
+
+
 @asynccontextmanager
 async def provision(provider: str, timeout: int):
     name = "raa-" + uuid4().hex[:16]
@@ -137,10 +151,9 @@ async def provision(provider: str, timeout: int):
             }
         )
         try:
-            await box.wait()
             yield Blaxel(box)
         finally:
-            await SandboxInstance.delete(name)
+            await cleanup(SandboxInstance.delete(name))
     elif provider == "daytona":
         from daytona import AsyncDaytona
 
@@ -154,7 +167,7 @@ async def provision(provider: str, timeout: int):
             try:
                 yield Daytona(box)
             finally:
-                await box.delete()
+                await cleanup(box.delete())
     elif provider == "docker":
         await docker(
             "run",
@@ -169,6 +182,6 @@ async def provision(provider: str, timeout: int):
         try:
             yield Docker(name)
         finally:
-            await docker("rm", "--force", name)
+            await cleanup(docker("rm", "--force", name))
     else:
         raise ValueError(f"Unknown sandbox {provider!r}")
