@@ -34,6 +34,10 @@ class Trajectory:
 
     @classmethod
     def from_log(cls, data: bytes, agent: str, model: str | None = None):
+        # ATIF's JSONL reader splits on Unicode line boundaries, even in
+        # quoted strings. Escape those characters without changing their values.
+        for char in ("\x85", "\u2028", "\u2029"):
+            data = data.replace(char.encode(), json.dumps(char)[1:-1].encode())
         payload = convert(data, agent, "atif@2.0", model)
         if not any(json.loads(line)["type"] == "step" for line in payload.splitlines()):
             raise ValueError("No trajectory steps found in session")

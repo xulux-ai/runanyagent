@@ -22,7 +22,7 @@ def box(monkeypatch):
     fake.closed = False
 
     @asynccontextmanager
-    async def provision(provider, timeout):
+    async def provision(provider, timeout, image=None):
         try:
             yield fake
         finally:
@@ -147,7 +147,8 @@ async def test_blaxel(monkeypatch):
     delete = AsyncMock()
     monkeypatch.setattr(SandboxInstance, "create", create)
     monkeypatch.setattr(SandboxInstance, "delete", delete)
-    async with sandboxes.provision("blaxel", 60) as box:
+    async with sandboxes.provision("blaxel", 60, "sandbox/test:latest") as box:
+        assert create.await_args.args[0]["image"] == "sandbox/test:latest"
         assert await box.exec("echo ok", {}, 10) == "ok"
         await box.upload(Path("local"), "remote")
         await box.read("file")
@@ -292,3 +293,19 @@ def test_cli_workspace(box, tmp_path, monkeypatch):
         in box.exec.await_args_list[0].args[0]
     )
     assert dest.is_file()
+
+
+@pytest.mark.parametrize("agent", ["codex", "claude-code"])
+def test_unicode_separators_preserve_messages(agent):
+    prompt = "First\u2028second\u2029third\x85fourth"
+    native = log(agent).replace(b"Say hello", prompt.encode())
+    trajectory = Trajectory.from_log(native, agent)
+    steps = [
+        r["step"]
+        for r in map(json.loads, trajectory.data.splitlines())
+        if r["type"] == "step"
+    ]
+    assert any(
+        s["source"] == "user" and s["content"][0]["text"] == prompt for s in steps
+    )
+    assert b"Hello!" in trajectory.data

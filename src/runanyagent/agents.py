@@ -46,10 +46,14 @@ class Agent:
     key: str
 
     async def install(self, box: Sandbox, repo: str | None):
+        binary = "codex" if self.name == "codex" else "claude"
+        version = self.package.rsplit("@", 1)[1]
         script = (
             BOOTSTRAP
             + f"""
-npm install --no-audit --no-fund --prefix {HOME} {self.package}
+if ! {binary} --version 2>/dev/null | tr ' ' '\\n' | grep -Fxq '{version}'; then
+    npm install --no-audit --no-fund --prefix {HOME} {self.package}
+fi
 if [ "$(id -u)" = 0 ]; then chown -R nobody {HOME}; fi
 """
         )

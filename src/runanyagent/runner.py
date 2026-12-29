@@ -18,6 +18,7 @@ async def run(
     agent: str,
     prompt: str,
     sandbox: str = "blaxel",
+    image: str | None = None,
     workspace: str | Path | None = None,
     model: str | None = None,
     timeout: int = 600,
@@ -27,6 +28,8 @@ async def run(
         raise ValueError(
             "Expected a supported agent, nonempty prompt and positive timeout"
         )
+    if image is not None and (not image.strip() or image.startswith("-")):
+        raise ValueError("Invalid image name")
     source = workspaces.resolve(workspace)
     adapter = AGENTS[agent]
     variables = dict(env or {})
@@ -52,7 +55,7 @@ async def run(
     command, root, pattern = adapter.command(prompt, model)
     stage = "provision"
     try:
-        async with provision(sandbox, timeout) as box:
+        async with provision(sandbox, timeout, image) as box:
             stage = "setup"
             async with asyncio.timeout(310):
                 await adapter.install(box, source if isinstance(source, str) else None)

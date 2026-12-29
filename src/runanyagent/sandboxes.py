@@ -136,7 +136,7 @@ async def cleanup(delete):
 
 
 @asynccontextmanager
-async def provision(provider: str, timeout: int):
+async def provision(provider: str, timeout: int, image: str | None = None):
     name = "raa-" + uuid4().hex[:16]
     lifetime = timeout + 600
     if provider == "blaxel":
@@ -145,7 +145,7 @@ async def provision(provider: str, timeout: int):
         box = await SandboxInstance.create(
             {
                 "name": name,
-                "image": "blaxel/base-image:latest",
+                "image": image or "blaxel/base-image:latest",
                 "memory": 4096,
                 "ttl": f"{lifetime}s",
             }
@@ -159,6 +159,7 @@ async def provision(provider: str, timeout: int):
 
         async with AsyncDaytona() as client:
             box = await client.v2.create(
+                image,
                 name=name,
                 user="root",
                 persistent=False,
@@ -175,7 +176,7 @@ async def provision(provider: str, timeout: int):
             "--rm",
             "--name",
             name,
-            "node:22-bookworm",
+            image or "node:22-bookworm",
             "sleep",
             str(lifetime),
         )

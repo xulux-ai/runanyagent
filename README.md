@@ -49,6 +49,25 @@ This starts 10 fresh sandboxes, up to 3 at a time. Each successful sample saves 
 
 For multiple samples, `--output` names a directory (default `./trajectories`). Choose a new directory if any numbered output already exists. For a single sample, `--output` names a file as before. Each sample can incur separate sandbox and model charges.
 
+## Different prompts and workspaces
+
+Use `--tasks` in place of `--prompt` and `--workspace`. Create a UTF-8 file named `tasks.jsonl` with one JSON object per line.
+
+```jsonl
+{"id":"audit","prompt":"Summarize the attached workbook.","workspace":"./audit/workspace"}
+{"id":"review","prompt":"Find the route decorator.","workspace":"https://github.com/pallets/flask.git"}
+{"id":"empty","prompt":"Create a Python script that prints hello and run it."}
+```
+
+```sh
+raa run --tasks tasks.jsonl --agent claude-code --sandbox blaxel \
+  -n 3 --output ./traces
+```
+
+The first row expects an existing `audit/workspace` folder next to the manifest. Local paths resolve relative to the manifest. Each `id` must be a unique filename-safe string, ignoring case. Each `prompt` must be nonempty. Omit `workspace` for an empty directory. Review manifests before running them because they can select local directories for upload.
+
+This example saves `traces/audit.atif.jsonl`, `traces/review.atif.jsonl`, and `traces/empty.atif.jsonl`. With `-k 2`, each task gets its own directory, such as `traces/audit/001.atif.jsonl` and `traces/audit/002.atif.jsonl`. The concurrency limit applies across the whole batch. Use separate output directories for different agents.
+
 ## Workspace
 
 | CLI | Python | Starting directory inside the sandbox |
@@ -68,7 +87,21 @@ raa run --sandbox daytona --agent claude-code \
   --timeout 300 --output route.json
 ```
 
-Use `--sandbox docker` for a local container. Cloud sandboxes and inference may incur charges. Each sandbox installs Codex 0.180.0 or Claude Code 2.1.358 from npm. The sandbox needs network access for installation, cloning and inference.
+Use `--sandbox docker` for a local container. Cloud sandboxes and inference may incur charges. The runner reuses Codex 0.180.0 or Claude Code 2.1.358 if installed, otherwise it installs the pinned CLI from npm. The sandbox needs network access for installation, cloning and inference.
+
+## Prebuilt Blaxel image
+
+For spreadsheet, PDF, presentation, and document tasks, build the [office image](images/blaxel/Dockerfile) once in your Blaxel workspace. It includes both pinned agent CLIs, Python, pandas, openpyxl, python-docx, python-pptx, and PDF tools. From a checkout of this repository with the [Blaxel CLI](https://docs.blaxel.ai/) configured, run the following commands.
+
+```sh
+bl push -d images/blaxel --yes
+raa run --agent claude-code --sandbox blaxel --image sandbox/runanyagent-office:latest \
+  --tasks tasks.jsonl -n 3 --output ./office-traces
+```
+
+With Blaxel, the local CLI reads inputs, provisions remote sandboxes, and converts the downloaded logs to ATIF. Agent processes and their tool commands run on Blaxel. There is no fallback to a local agent. You need a model API key even if you already signed into the agent CLI locally.
+
+Use `--image` or Python’s `image=` with a trusted image recognized by your provider. Without it, the runner uses Blaxel’s base image, Daytona’s default, or Docker’s Node image.
 
 ## Python
 
@@ -120,7 +153,7 @@ uv run atif convert --from codex tests/codex.jsonl -o example.atif.jsonl
 uv run atif validate example.atif.jsonl
 ```
 
-The tests simulate sandbox calls and use the real ATIF SDK. Both agents have also run in live Blaxel sandboxes against a mock model endpoint. Live Daytona, Docker, and paid model inference remain unverified.
+The tests simulate sandbox calls and use the real ATIF SDK. Claude Code has run with real inference on two concurrent GDPval tasks in Blaxel using the office image. Codex has run in Blaxel against a mock endpoint. Real Codex inference in Blaxel and live runs on Daytona and Docker remain unverified.
 
 ## License
 
