@@ -35,6 +35,20 @@ raa run --sandbox blaxel --agent codex \
 atif validate trajectory.atif.jsonl
 ```
 
+## Multiple samples
+
+Use `-k` (`--n-samples`) for the total number of runs and `-n` (`--n-concurrent`) for the maximum running at once. Both default to 1.
+
+```sh
+raa run --agent codex --sandbox blaxel --workspace . \
+  --prompt "Find and fix the failing test." \
+  -k 10 -n 3 --output ./trajectories
+```
+
+This starts 10 fresh sandboxes, up to 3 at a time. Each successful sample saves immediately as `001.atif.jsonl` through `010.atif.jsonl`, numbered by submission order. A failed sample leaves a gap. Other runs continue, and the command exits nonzero after all samples finish if any failed.
+
+For multiple samples, `--output` names a directory (default `./trajectories`). Choose a new directory if any numbered output already exists. For a single sample, `--output` names a file as before. Each sample can incur separate sandbox and model charges.
+
 ## Workspace
 
 | CLI | Python | Starting directory inside the sandbox |
