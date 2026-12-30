@@ -131,7 +131,7 @@ async def cleanup(delete):
         if original is None:
             raise
         raise RuntimeError(
-            f"{original or type(original).__name__}. Cleanup also failed: {exc}"
+            f"{str(original) or type(original).__name__}. Cleanup also failed: {exc}"
         ) from exc
 
 

@@ -126,6 +126,19 @@ async def test_cleanup_error(monkeypatch):
             raise RuntimeError("agent failed")
 
 
+async def test_cleanup_error_after_timeout(monkeypatch):
+    monkeypatch.setattr(
+        sandboxes,
+        "docker",
+        AsyncMock(side_effect=[b"ok", RuntimeError("delete failed")]),
+    )
+    with pytest.raises(
+        RuntimeError, match=r"^TimeoutError\. Cleanup also failed: delete failed$"
+    ):
+        async with sandboxes.provision("docker", 60):
+            raise TimeoutError()
+
+
 async def test_setup_failure(box):
     box.exec.side_effect = RuntimeError("clone failed")
     with pytest.raises(RunError, match="clone failed"):
